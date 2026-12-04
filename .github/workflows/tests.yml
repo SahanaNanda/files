@@ -1,0 +1,11 @@
+name: Run tests          # name shown in the GitHub "Actions" tab
+on: [push, pull_request] # run automatically every time you push code
+jobs:
+  test:
+    runs-on: ubuntu-latest        # a fresh Linux machine provided free by GitHub
+    steps:
+      - uses: actions/checkout@v4 # download your repository onto that machine
+      - uses: actions/setup-python@v5  # install Python
+        with:
+          python-version: "3.11"
+      - run: python simple_qa.py --eval  # run the 23 tests; the job fails if any test fails
