@@ -1,0 +1,13 @@
+# University Course Catalog (CS Department)
+# Format: Course: <code> | Title: <title> | Credits: <n> | Prereq: <codes separated by ; or none> | Instructor: <name> | Semester: <Fall/Spring>
+Course: CS101 | Title: Introduction to Programming | Credits: 3 | Prereq: none | Instructor: Dr. Rao | Semester: Fall
+Course: MATH101 | Title: Calculus I | Credits: 4 | Prereq: none | Instructor: Dr. Iyer | Semester: Fall
+Course: CS102 | Title: Data Structures | Credits: 4 | Prereq: CS101 | Instructor: Dr. Rao | Semester: Spring
+Course: MATH102 | Title: Discrete Mathematics | Credits: 3 | Prereq: MATH101 | Instructor: Dr. Iyer | Semester: Spring
+Course: CS201 | Title: Algorithms | Credits: 4 | Prereq: CS102; MATH102 | Instructor: Dr. Menon | Semester: Fall
+Course: CS202 | Title: Databases | Credits: 3 | Prereq: CS102 | Instructor: Dr. Sen | Semester: Fall
+Course: CS203 | Title: Computer Organization | Credits: 3 | Prereq: CS101 | Instructor: Dr. Menon | Semester: Spring
+Course: CS301 | Title: Operating Systems | Credits: 4 | Prereq: CS201; CS203 | Instructor: Dr. Sen | Semester: Spring
+Course: CS302 | Title: Artificial Intelligence | Credits: 3 | Prereq: CS201; MATH102 | Instructor: Dr. Rao | Semester: Fall
+Course: CS401 | Title: Machine Learning | Credits: 3 | Prereq: CS302 | Instructor: Dr. Kapoor | Semester: Spring
+Course: CS402 | Title: Capstone Project | Credits: 6 | Prereq: CS301; CS202 | Instructor: Dr. Kapoor | Semester: Fall
