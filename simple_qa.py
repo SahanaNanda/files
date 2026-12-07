@@ -13,9 +13,14 @@ FILE_NAME = os.path.join(os.path.dirname(os.path.abspath(__file__)), "course_cat
 # ---------------------------------------------------------------------
 FACTS = []   # the knowledge base: a list of facts written as (subject, relation, object)
 TITLES = {}  # a small dictionary that maps a lowercase title to its code, e.g. "algorithms" -> "CS201"
+ALIASES = {}  # nicknames made from the first letters of a title, e.g. "ml" = "CS401" (Machine Learning)
+SMALL_WORDS = ["to", "of", "and", "the", "a", "an"]  # words ignored when making a nickname
 
-def build_knowledge_base():  # reads the document and fills FACTS and TITLES
-    with open(FILE_NAME) as f:  # open the catalog file for reading (closes automatically after)
+def build_knowledge_base():  # reads the document and fills FACTS, TITLES and ALIASES
+    FACTS.clear()  # start from an empty list so building twice never creates duplicate facts
+    TITLES.clear()  # same for the titles dictionary
+    ALIASES.clear()  # and for the nicknames
+    with open(FILE_NAME, encoding="utf-8-sig") as f:  # open the catalog (utf-8-sig also copes with a hidden BOM added by Notepad)
         for line in f:  # go through the document one line at a time
             line = line.strip()  # remove spaces and the newline at both ends of the line
             if line == "" or line.startswith("#"):  # if the line is empty or is a comment...
@@ -33,6 +38,10 @@ def build_knowledge_base():  # reads the document and fills FACTS and TITLES
                 for p in record["Prereq"].split(";"):  # several prerequisites are separated by ";"
                     FACTS.append((code, "requires", p.strip()))  # add fact: (CS201, requires, CS102)
             TITLES[record["Title"].lower()] = code  # remember the title so we can find courses by name later
+            TITLES[record["Title"].lower().rstrip("s")] = code  # also the singular form, e.g. "database" for "databases"
+            words = [w for w in record["Title"].lower().split() if w not in SMALL_WORDS and len(w) > 1]  # meaningful words of the title
+            if len(words) >= 2:  # a nickname only makes sense for titles with two or more words
+                ALIASES["".join(w[0] for w in words)] = code  # e.g. "Machine Learning" -> "ml"
 
 # ---------------------------------------------------------------------
 # PART 2: SMALL HELPER FUNCTIONS FOR READING THE KNOWLEDGE BASE
@@ -87,6 +96,17 @@ def can_take(course, completed):  # RULE: a student may take a course if ALL its
 # ---------------------------------------------------------------------
 # PART 4: UNDERSTANDING THE QUESTION (simple keyword checks, no NLP)
 # ---------------------------------------------------------------------
+def clean(question):  # tidy the question so "CS 201", "cs-201" and "CS201?" are all read as CS201
+    prefixes = set(c[:-3] for c in all_courses())  # the letter part of every known code, e.g. {"CS", "MATH"}
+    words = question.replace("?", " ").replace(",", " ").replace("-", " ").split()  # remove punctuation and cut into words
+    out = []  # the cleaned words
+    for w in words:  # go through every word
+        if out and w.isdigit() and len(w) == 3 and out[-1].upper() in prefixes:  # a known prefix followed by 3 digits, e.g. "CS" "201"
+            out[-1] = out[-1] + w  # glue them together: "CS201"
+        else:  # any other word
+            out.append(w)  # keep it as it is
+    return " ".join(out)  # put the words back together into one sentence
+
 def find_courses(question):  # find which courses the question mentions, in the order they appear
     found = []  # will hold pairs of (position in the sentence, course code)
     upper = question.upper()  # codes in the KB are uppercase, so compare in uppercase
@@ -97,6 +117,10 @@ def find_courses(question):  # find which courses the question mentions, in the 
     for title in TITLES:  # also try every known course title
         if title in lower:  # if the title appears in the question
             found.append((lower.find(title), TITLES[title]))  # note its position and convert the title to its code
+    for word in lower.split():  # also try each word as a possible nickname such as "ml" or "ai"
+        word = word.strip(".!'\"")  # remove punctuation around the word
+        if word in ALIASES:  # if it is a known nickname
+            found.append((lower.find(word), ALIASES[word]))  # note its position and convert it to the code
     found.sort()  # put them in the order they appeared in the sentence
     result = []  # final list of codes without duplicates
     for position, code in found:  # go through the sorted pairs
@@ -115,28 +139,31 @@ def has_unknown_code(question):  # does the question mention something that LOOK
 # PART 5: ANSWERING (choose the right fact/rule and fill a sentence)
 # ---------------------------------------------------------------------
 def answer(question):  # takes the user's question text and returns an answer text
+    question = clean(question)  # tidy the text first (e.g. "CS 201" becomes "CS201")
     q = question.lower()  # work in lowercase so "Fall" and "fall" are treated the same
     padded = " " + q + " "  # spaces on both sides let us look for whole words like " all "
     courses = find_courses(question)  # which courses does the question mention?
+    asks_list = "which" in q or "list" in q or "courses" in q or "classes" in q  # does it ask for a LIST of courses?
 
     # ---- questions that list courses and don't need a specific course ----
-    if "no prerequisite" in q:  # "Which courses have no prerequisites?"
+    if "no prereq" in q or "without prereq" in q:  # "Which courses have no prerequisites?"
         result = [c for c in all_courses() if len(get(c, "requires")) == 0]  # keep courses with zero 'requires' facts
         return "Courses with no prerequisites: " + names(result) + "."  # fill the answer sentence
 
-    if "credit" in q and ("which" in q or "list" in q):  # "Which courses have 4 credits?"
-        for word in q.replace("?", " ").split():  # look at each word of the question
+    if "credit" in q and asks_list and len(courses) == 0:  # "Which courses have 4 credits?" / "the 3 credit courses"
+        for word in q.split():  # look at each word of the question
             if word.isdigit():  # find the number in it (e.g. "4")
                 result = [c for c in all_courses() if int(word) in get(c, "credits")]  # courses whose credits match
                 return "Courses worth " + word + " credits: " + names(result) + "."  # answer sentence
 
-    if ("which" in q or "list" in q) and ("fall" in q or "spring" in q):  # "List the courses offered in Fall"
+    if ("fall" in q or "spring" in q) and asks_list and len(courses) == 0:  # "List the courses offered in Fall"
         term = "Fall" if "fall" in q else "Spring"  # decide which semester is meant
         return "Courses offered in " + term + ": " + names(who_has("semester", term)) + "."  # answer sentence
 
-    if "which" in q and "teach" in q:  # "Which courses does Dr. Rao teach?"
+    if ("teach" in q or "taught" in q) and asks_list and len(courses) == 0:  # "Which courses does Dr. Rao teach?"
         for teacher in set(o for (s, r, o) in FACTS if r == "instructor"):  # try every instructor in the KB
-            if teacher.lower() in q:  # if this instructor is named in the question
+            short = teacher.lower().replace("dr. ", "")  # the name without the title, e.g. "rao"
+            if teacher.lower() in q or short in q.replace(".", " ").split():  # full name OR just the surname is in the question
                 return teacher + " teaches " + names(who_has("instructor", teacher)) + "."  # answer sentence
         return "I don't know: that instructor is not in the catalog."  # no known instructor was named
 
@@ -144,9 +171,13 @@ def answer(question):  # takes the user's question text and returns an answer te
     if has_unknown_code(question) and len(courses) == 0:  # e.g. "CS999" -> looks like a code but doesn't exist
         return "I don't know: that course is not in the catalog."  # refuse instead of guessing
     if len(courses) == 0:  # no course at all, and not a list question above
-        return "I don't know: I can only answer questions about the courses in the catalog."  # refuse
+        return "I don't know: I can only answer questions about the courses in the catalog. Use a course code like CS201 or a title like Algorithms."  # refuse with a hint
 
     first = courses[0]  # the first course mentioned (the main subject of most questions)
+
+    if "what can i take" in q or "what could i take" in q or "what courses can i take" in q:  # "What can I take after CS101?"
+        found = all_unlocked(first)  # everything that comes after this course
+        return "After " + name(first) + " you can work towards: " + names(found) + "."  # answer sentence
 
     if "can i take" in q or "could i take" in q:  # "Can I take CS201 if I have completed CS102 and MATH102?"
         missing = can_take(first, courses[1:])  # the other courses mentioned are the ones already completed
@@ -154,7 +185,7 @@ def answer(question):  # takes the user's question text and returns an answer te
             return "Yes, you can take " + name(first) + "."  # eligible
         return "No, you cannot take " + name(first) + " yet. Missing: " + names(missing) + "."  # list what is missing
 
-    if q.startswith("is ") and "prerequisite" in q and len(courses) == 2:  # "Is CS101 a prerequisite for CS401?"
+    if q.startswith("is ") and ("prerequisite" in q or "needed" in q or "required" in q) and len(courses) == 2:  # "Is CS101 needed for CS401?"
         a, b = courses[0], courses[1]  # a = the possible prerequisite, b = the course it might be needed for
         if a in get(b, "requires"):  # a is listed directly as a prerequisite of b
             return "Yes. " + a + " is a direct prerequisite of " + b + "."  # direct answer
@@ -167,7 +198,7 @@ def answer(question):  # takes the user's question text and returns an answer te
         total = sum(get(c, "credits")[0] for c in needed)  # add up the credits of every one of them
         return "Completing " + name(first) + " and its prerequisites takes " + str(total) + " credits."  # answer sentence
 
-    if " all " in padded and "prereq" in q:  # "What are all the prerequisites of CS301?"
+    if any(w in padded for w in [" all ", " every ", " entire ", " complete "]) and "prereq" in q:  # "What are all the prerequisites of CS301?"
         found = all_prereqs(first)  # use the inference rule (follows chains)
         return name(first) + " requires (directly or indirectly): " + names(found) + "."  # answer sentence
 
@@ -175,7 +206,13 @@ def answer(question):  # takes the user's question text and returns an answer te
         found = all_unlocked(first)  # everything that depends on it, directly or indirectly
         return names(found) + " depend on " + name(first) + "."  # answer sentence
 
-    if "prereq" in q or "require" in q or "need" in q:  # "What are the prerequisites of CS201?"
+    if "lead" in q or "unlock" in q or "after" in q or "next" in q:  # "What does CS101 lead to?"
+        found = all_unlocked(first)  # everything that comes after this course
+        if len(found) == 0:  # nothing depends on it
+            return "No course in the catalog requires " + name(first) + "."  # say so
+        return name(first) + " leads to: " + names(found) + "."  # answer sentence
+
+    if "prereq" in q or "require" in q or "need" in q or "before" in q:  # "What are the prerequisites of CS201?"
         found = get(first, "requires")  # direct prerequisites only
         if len(found) == 0:  # none stored
             return name(first) + " has no prerequisites."  # say so
@@ -183,14 +220,20 @@ def answer(question):  # takes the user's question text and returns an answer te
 
     if "credit" in q:  # "How many credits is CS402?"
         return name(first) + " is worth " + str(get(first, "credits")[0]) + " credits."  # simple lookup
-    if "who" in q or "teach" in q or "instructor" in q:  # "Who teaches Databases?"
+    if "who" in q or "teach" in q or "instructor" in q or "professor" in q or "lecturer" in q:  # "Who teaches Databases?"
         return name(first) + " is taught by " + get(first, "instructor")[0] + "."  # simple lookup
     if "when" in q or "semester" in q or "offered" in q:  # "When is Operating Systems offered?"
         return name(first) + " is offered in " + get(first, "semester")[0] + "."  # simple lookup
     if "title" in q or "name" in q:  # "What is the title of CS201?"
         return first + " is titled " + get(first, "title")[0] + "."  # simple lookup
 
-    return "I don't know how to answer that question."  # nothing matched: refuse politely
+    if "about" in q or "tell me" in q or "describe" in q or "detail" in q or "info" in q or q.startswith("what is") or q.startswith("what's"):  # "Tell me about CS201"
+        found = get(first, "requires")  # direct prerequisites for the summary
+        needs = "no prerequisites" if len(found) == 0 else "requires " + names(found)  # wording for the prerequisite part
+        return (name(first) + ": " + str(get(first, "credits")[0]) + " credits, taught by " + get(first, "instructor")[0]
+                + ", offered in " + get(first, "semester")[0] + ", " + needs + ".")  # one-line profile of the course
+
+    return "I don't know how to answer that. Try asking about prerequisites, credits, instructors, semesters or eligibility, e.g. 'What are the prerequisites of CS201?'"  # nothing matched: refuse politely with a hint
 
 # ---------------------------------------------------------------------
 # PART 6: EVALUATION (test the system with questions whose answers we know)
@@ -219,6 +262,22 @@ TESTS = [  # each test: (question, words that MUST be in the answer, words that 
     ("Who is the head of the department?", ["don't know"], []),
     ("Which courses does Dr. Smith teach?", ["don't know"], []),
     ("Tell me a joke", ["don't know"], []),
+    ("Tell me about CS201", ["Algorithms", "4 credits", "Dr. Menon", "Fall", "CS102"], []),
+    ("What is Machine Learning?", ["CS401", "3 credits", "CS302"], []),
+    ("CS 201 prerequisites", ["CS102", "MATH102"], ["CS101"]),
+    ("What do I need before Algorithms?", ["CS102", "MATH102"], ["CS101"]),
+    ("What are the prerequisites of ML?", ["CS302"], ["CS201"]),
+    ("What are the prerequisites of Operating System?", ["CS201", "CS203"], []),
+    ("What does CS101 lead to?", ["CS102", "CS401"], ["MATH"]),
+    ("What can I take after CS101?", ["CS102", "CS203", "CS401"], ["MATH"]),
+    ("Which courses does Rao teach?", ["CS101", "CS102", "CS302"], ["CS201"]),
+    ("Courses taught by Dr. Menon", ["CS201", "CS203"], ["CS101"]),
+    ("Show me the courses in Spring", ["CS102", "CS301", "CS401"], ["CS101"]),
+    ("What are the 3 credit courses?", ["CS101", "MATH102", "CS302"], ["CS201"]),
+    ("Who is the professor for CS 301?", ["Dr. Sen"], []),
+    ("Is CS102 needed for CS201?", ["Yes", "direct"], []),
+    ("Prerequisites of CS 401", ["CS302"], []),
+    ("What is CS 999?", ["don't know"], []),
 ]
 
 def evaluate():  # runs every test and prints the accuracy
