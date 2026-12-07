@@ -107,7 +107,7 @@ html,body{height:100%;background:transparent;font-family:'Trebuchet MS','Segoe U
 .portrait{width:150px;height:150px;border-radius:50%;overflow:hidden;position:relative;margin:0 auto;
   background:radial-gradient(circle at 35% 30%,var(--c2),var(--c1));border:3px solid var(--glow);
   box-shadow:0 0 28px var(--glow),inset 0 0 22px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center}
-.portrait img{width:100%;height:100%;object-fit:cover}
+.portrait img{width:100%;height:100%;object-fit:cover;object-position:center 20%}
 .emoji{font-size:70px;filter:drop-shadow(0 4px 6px rgba(0,0,0,.6));animation:float 3s ease-in-out infinite alternate}
 .ini{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);font-weight:900;font-size:13px;letter-spacing:2px;color:var(--glow);opacity:.9}
 .plate{margin-top:10px;background:linear-gradient(90deg,transparent,rgba(0,0,0,.75),transparent);padding:4px 18px}
