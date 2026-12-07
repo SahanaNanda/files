@@ -38,12 +38,13 @@ def pick_character(question, reply):  # decide who answers (display only; the an
     q = question.lower()
     if reply.startswith("I don't know"):  # the system refused to guess
         return "geto"
-    if "can i take" in q or "could i take" in q:  # eligibility rule
+    if ("can i take" in q or "could i take" in q) and not q.startswith("what"):  # eligibility rule ("What can I take...?" is a different question)
         return "megumi"
     if (" all " in " " + q + " " and "prereq" in q) or ("prerequisite" in q and q.startswith("is ")) \
-            or (q.startswith("which") and "require" in q) or ("total" in q and "credit" in q):
+            or (q.startswith("which") and "require" in q) or ("total" in q and "credit" in q) \
+            or "lead" in q or "what can i take" in q or ("needed" in q and q.startswith("is ")):
         return "gojo"  # inference + graph search
-    if q.startswith("which") or q.startswith("list"):  # list questions
+    if q.startswith("which") or q.startswith("list") or "courses" in q:  # list questions
         return "shoko"
     return "nanami"  # simple lookups
 
