@@ -1,10 +1,28 @@
 # Cinematic Streamlit website for the Course Catalog Question Answering System
 # The AI (facts + rules + search) lives in simple_qa.py. The movie look lives in scenes.py. This file glues them together.
+import inspect  # lets us check which features this version of Streamlit has
 import streamlit as st  # turns this Python file into a web page
-import simple_qa as qa  # our question-answering code
-import scenes  # characters and the animated scene builder
 
 st.set_page_config(page_title="Course Catalog Cinema", page_icon="🎬", layout="centered")  # tab title and icon
+
+try:  # load our own files; if one is missing, explain it on the page instead of crashing
+    import simple_qa as qa  # our question-answering code
+    import scenes  # characters and the animated scene builder
+except Exception as error:  # something is missing or broken
+    st.error(f"Could not load a project file: {error}")  # show the real error message
+    st.info("Check that app.py, simple_qa.py, scenes.py and course_catalog.txt are all in the TOP level of the repository.")
+    st.stop()  # stop here so the rest of the page does not crash
+
+# Older Streamlit versions use use_container_width=True, newer ones use width="stretch". Pick the one that exists.
+STRETCH = {"width": "stretch"} if "width" in inspect.signature(st.button).parameters else {"use_container_width": True}
+
+
+def show_scene(scene):  # show the animated scene with whichever method this Streamlit version supports
+    if hasattr(st, "iframe"):  # newest Streamlit
+        st.iframe(scene.strip(), height=500)
+    else:  # older Streamlit
+        import streamlit.components.v1 as components
+        components.html(scene.strip(), height=500)
 
 
 @st.cache_resource  # build the knowledge base only once
@@ -52,7 +70,7 @@ else:  # opening scene before any question
         f"Welcome to the course catalog. I know {facts} facts about {courses} courses. "
         "Tap an example below, or type your own question.",
         0, None, "OPENING SCENE")
-st.iframe(html_scene.strip(), height=500)  # show the animated scene (HTML string) in a frame
+show_scene(html_scene)  # show the animated scene
 
 # ---------------------------------------------------------------- example buttons
 st.caption("🎟️ Tap a scene to start:")
@@ -66,7 +84,7 @@ EXAMPLES = [
 ]
 cols = st.columns(2)  # two columns of buttons
 for i, (label, text) in enumerate(EXAMPLES):
-    cols[i % 2].button(label, key=f"ex{i}", on_click=ask, args=(text,), width="stretch")
+    cols[i % 2].button(label, key=f"ex{i}", on_click=ask, args=(text,), **STRETCH)
 
 # ---------------------------------------------------------------- the cast, film reel, extras
 with st.expander("🎭 Meet the cast"):  # who answers what
@@ -85,7 +103,7 @@ if st.session_state.history:
             st.rerun()
 
 with st.expander("📖 Peek inside the knowledge base"):  # the facts as a table
-    st.dataframe([{"subject": s, "relation": r, "object": str(o)} for (s, r, o) in qa.FACTS], width="stretch")
+    st.dataframe([{"subject": s, "relation": r, "object": str(o)} for (s, r, o) in qa.FACTS], **STRETCH)
 
 with st.expander("🧪 Run the built-in tests"):  # evaluation
     if st.button("Run tests"):
@@ -96,6 +114,6 @@ with st.expander("🧪 Run the built-in tests"):  # evaluation
             passed += ok
             rows.append({"question": q, "answer": reply, "pass": "✅" if ok else "❌"})
         st.write(f"**Accuracy: {passed} / {len(qa.TESTS)}**")
-        st.dataframe(rows, width="stretch")
+        st.dataframe(rows, **STRETCH)
         if passed == len(qa.TESTS):  # all green: celebrate!
             st.balloons()
